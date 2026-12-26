@@ -23,6 +23,7 @@ The demo only:
 - Builds and submits a dynamic policy for its own package, `com.example.saepdemo`.
 - Queries caller-owned audit logs with optional filters.
 - Lists trusted Agent UUIDs and queries one Agent detail by UUID.
+- Receives Agent operation broadcasts addressed to this app and displays in-memory history.
 
 ## Supported Systems
 
@@ -36,7 +37,7 @@ APK installation compatibility and SAEP runtime capability are separate:
 | Java source/target compatibility | Java 11 |
 | Build inputs | Standard Gradle wrapper, JDK, and Android SDK |
 
-At runtime, SAEP calls require a platform image exposing the obric Stub namespace and the policy provider:
+At runtime, SAEP calls require a platform image exposing the Obric Stub namespace and the policy provider:
 
 - Required namespace: `android.security.obric.*`
 - Required provider authority for dynamic policy: `com.obric.agentrobots.provider`
@@ -52,7 +53,7 @@ At runtime, SAEP calls require a platform image exposing the obric Stub namespac
 | Trusted Agents: list | `AgentManagerStub.getInstance().listRegisteredAgents()` through `android.security.obric.agentmanager.AgentManagerStub` | No user input. | Expects a `List<?>` of registered Agent UUID entries. Empty lists display no entries. Non-empty lists display total count and up to the first 100 entries, capped at 64 KiB. Missing Stubs, reflection errors, linkage errors, or non-list returns are failures. |
 | Trusted Agents: detail | `AgentManagerStub.getInstance().getAgentInfo(String)` through `android.security.obric.agentmanager.AgentManagerStub` | `agentUuid` is trimmed before the call. It must be nonempty and no longer than 128 characters in this demo. | A non-null returned object is displayed with `String.valueOf(value)`. `null` returns `No registered Agent matched this UUID`. Missing Stubs, reflection errors, linkage errors, or invalid UUID length are failures. |
 
-All reflected Stub classes are resolved only from `android.security.obric.*`. Each Stub must expose a non-null `getInstance()` result.
+Each Stub must expose a non-null `getInstance()` result.
 
 ## Policy Format
 
@@ -94,7 +95,6 @@ The demo validates generated and packaged policy JSON before preview or update. 
 Use a standard JDK and Android SDK:
 
 ```sh
-./gradlew :app:testDebugUnitTest
 ./gradlew :app:assembleDebug
 ```
 
@@ -103,6 +103,33 @@ The APK can be installed on Android API 23 or later. On a device without SAEP fr
 ## Runtime Notes
 
 SAEP call results are rendered as either `Success` or `Unavailable or failed`. Error messages are shortened and line breaks are removed before display. Large list and policy outputs are capped to keep the demo responsive.
+
+### Agent Operation Notifications
+
+Dynamically register the receiver in `Application.onCreate()`:
+
+```java
+registerReceiver(new AgentOperationReceiver(),
+        new IntentFilter("com.aiassistant.agentrobots.action.AGENT_OPERATION_STATUS_CHANGED"),
+        Context.RECEIVER_NOT_EXPORTED);
+```
+
+The broadcast includes `agent_uuid` and `status`:
+
+- `start`: the Agent starts or resumes operating this app.
+- `stop`: the Agent ends or pauses operating this app.
+
+After registration, the app can receive these statuses while its process is alive,
+including in the background. Broadcasts sent before registration or while the
+process is absent cannot be received.
+
+### Dynamic Policy Updates
+
+After a successful update, the demo saves the exact submitted policy and restores
+its version, rules, and JSON when this screen is reopened or the app restarts.
+Draft previews and failed updates do not replace that saved submission. The
+screen labels the restored JSON as the last successful submission by this demo;
+it does not query the system provider for the current policy.
 
 Dynamic policy updates use only the documented provider contract:
 

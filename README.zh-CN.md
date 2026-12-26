@@ -23,6 +23,7 @@ SAEP 是 **Screen Automation Execution Protocol**。在本 Demo 中，SAEP 被�
 - 为自身包名 `com.example.saepdemo` 构造并提交动态策略。
 - 使用可选过滤条件查询调用方自有审计日志。
 - 列出可信 Agent UUID，并按 UUID 查询单个 Agent 详情。
+- 接收发给自身包名的 Agent 操作状态广播，并展示进程内的事件记录。
 
 ## 支持系统
 
@@ -36,9 +37,9 @@ APK 安装兼容性和 SAEP 运行时能力是两件事：
 | Java 源码/目标兼容性 | Java 11 |
 | 构建输入 | 标准 Gradle wrapper、JDK 和 Android SDK |
 
-运行时 SAEP 调用需要平台镜像暴露 obric Stub 命名空间和策略 provider：
+运行时 SAEP 调用需要平台镜像暴露 Obric Stub 命名空间和策略 provider：
 
-- 必需命名空间：`android.security.obric.*`
+- 所需命名空间：`android.security.obric.*`
 - 动态策略所需 provider authority：`com.obric.agentrobots.provider`
 
 ## 接口参考
@@ -52,7 +53,7 @@ APK 安装兼容性和 SAEP 运行时能力是两件事：
 | 可信 Agent：列表 | 通过 `android.security.obric.agentmanager.AgentManagerStub` 调用 `AgentManagerStub.getInstance().listRegisteredAgents()` | 无用户输入。 | 期望返回已注册 Agent UUID 条目的 `List<?>`。空列表显示无条目；非空列表显示总数和最多前 100 条，输出上限 64 KiB。Stub 缺失、反射错误、linkage 错误或返回值不是 List 时显示失败。 |
 | 可信 Agent：详情 | 通过 `android.security.obric.agentmanager.AgentManagerStub` 调用 `AgentManagerStub.getInstance().getAgentInfo(String)` | `agentUuid` 在调用前会 trim。在本 Demo 中必须非空且不超过 128 个字符。 | 非 null 返回对象通过 `String.valueOf(value)` 显示。返回 `null` 时显示 `No registered Agent matched this UUID`。Stub 缺失、反射错误、linkage 错误或 UUID 长度非法时显示失败。 |
 
-所有反射 Stub 类只从 `android.security.obric.*` 解析。每个 Stub 必须提供非 null 的 `getInstance()` 返回值。
+每个 Stub 必须提供非 null 的 `getInstance()` 返回值。
 
 ## 策略格式
 
@@ -94,7 +95,6 @@ Demo 会在预览或更新前校验生成和打包的策略 JSON。超过 `10 * 
 使用标准 JDK 和 Android SDK：
 
 ```sh
-./gradlew :app:testDebugUnitTest
 ./gradlew :app:assembleDebug
 ```
 
@@ -103,6 +103,28 @@ APK 可安装在 Android API 23 或更高版本。若设备没有 SAEP 框架支
 ## 运行时说明
 
 SAEP 调用结果会显示为 `Success` 或 `Unavailable or failed`。错误消息在展示前会移除换行并截短。大型列表和策略输出会被限制长度，以保持 Demo 响应性。
+
+### Agent 操作通知
+
+在 `Application.onCreate()` 中动态注册接收器：
+
+```java
+registerReceiver(new AgentOperationReceiver(),
+        new IntentFilter("com.aiassistant.agentrobots.action.AGENT_OPERATION_STATUS_CHANGED"),
+        Context.RECEIVER_NOT_EXPORTED);
+```
+
+广播携带 `agent_uuid` 和 `status`：
+
+- `start`：Agent 开始或恢复操作本应用时收到。
+- `stop`：Agent 结束或暂停操作本应用时收到。
+
+注册完成且应用进程存活时可以接收，包括应用退到后台时。
+注册完成前或进程未运行时发出的广播无法接收。
+
+### 动态策略更新
+
+更新成功后，Demo 保存本次提交的完整策略；重新进入页面或重启应用时，恢复版本号、规则开关和原始 JSON。仅预览或更新失败不会覆盖这份记录。恢复后的 JSON 标注为本 Demo 最近一次成功提交的策略，不会向系统 provider 查询当前策略。
 
 动态策略更新仅使用已文档化的 provider 契约：
 

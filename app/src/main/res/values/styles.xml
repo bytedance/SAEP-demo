@@ -20,6 +20,6 @@
         <item name="android:windowBackground">@color/saep_background</item>
         <item name="android:colorAccent">@color/saep_accent</item>
         <item name="android:navigationBarColor">@color/saep_primary_dark</item>
-        <item name="android:statusBarColor">@color/saep_primary_dark</item>
+        <item name="android:statusBarColor">@color/saep_background</item>
     </style>
 </resources>

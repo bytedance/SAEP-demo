@@ -44,6 +44,8 @@ final class SaepFrameworkClient {
     private static final int MAX_RENDERED_CHARS = 64 * 1024;
     private static final int MAX_FILTER_CHARS = 256;
     private static final int MAX_UUID_CHARS = 128;
+    private static final String DYNAMIC_POLICY_PREFERENCES = "saep_dynamic_policy";
+    private static final String LAST_SUBMITTED_POLICY = "last_submitted_policy";
 
     private final Context context;
 
@@ -76,6 +78,21 @@ final class SaepFrameworkClient {
         }
     }
 
+    String readLastSubmittedDynamicPolicy() {
+        String policy = context.getSharedPreferences(
+                DYNAMIC_POLICY_PREFERENCES, Context.MODE_PRIVATE)
+                .getString(LAST_SUBMITTED_POLICY, null);
+        if (policy == null) {
+            return null;
+        }
+        try {
+            SaepPolicy.validatePolicy(policy);
+            return policy;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     CallResult updateDynamicPolicy(SaepPolicy.Config config) {
         final String policy;
         try {
@@ -94,6 +111,9 @@ final class SaepFrameworkClient {
                         "The provider accepted the call but updated no policy row. "
                                 + "Confirm that the static policy was indexed after installation.");
             }
+            // Preserve the exact accepted JSON, including its submission timestamp.
+            context.getSharedPreferences(DYNAMIC_POLICY_PREFERENCES, Context.MODE_PRIVATE)
+                    .edit().putString(LAST_SUBMITTED_POLICY, policy).apply();
             return CallResult.success(String.format(Locale.US,
                     "Policy version %d updated successfully (%d row).%n%n%s",
                     config.version, rows, SaepPolicy.summarizePolicy(policy)));

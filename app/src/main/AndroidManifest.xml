@@ -21,6 +21,7 @@
     </queries>
 
     <application
+        android:name=".SaepDemoApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"

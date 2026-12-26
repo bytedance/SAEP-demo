@@ -23,6 +23,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -30,6 +31,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -42,12 +47,47 @@ public final class MainActivity extends Activity {
     private String currentScreen = "home";
     private volatile int screenGeneration;
     private boolean callInProgress;
+    private final Runnable agentOperationListener = new Runnable() {
+        @Override
+        public void run() {
+            if ("agent_notifications".equals(currentScreen)) {
+                renderAgentNotifications();
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         client = new SaepFrameworkClient(this);
-        showHome();
+        if (savedInstanceState != null && "agent_notifications".equals(
+                savedInstanceState.getString("current_screen"))) {
+            showAgentNotifications();
+        } else if (savedInstanceState != null && "dynamic".equals(
+                savedInstanceState.getString("current_screen"))) {
+            showDynamicPolicy();
+        } else {
+            showHome();
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        getDemoApplication().addAgentOperationListener(agentOperationListener);
+        agentOperationListener.run();
+    }
+
+    @Override
+    protected void onStop() {
+        getDemoApplication().removeAgentOperationListener(agentOperationListener);
+        super.onStop();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        outState.putString("current_screen", currentScreen);
+        super.onSaveInstanceState(outState);
     }
 
     @Override
@@ -99,13 +139,84 @@ public final class MainActivity extends Activity {
                 showTrustedAgents();
             }
         });
+        addNavButton(getString(R.string.agent_notification_title), new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                showAgentNotifications();
+            }
+        });
         setOutput("Choose a capability. Calls use reflection only and report missing platform APIs explicitly.");
+    }
+
+    private void showAgentNotifications() {
+        currentScreen = "agent_notifications";
+        beginScreen(getString(R.string.agent_notification_title),
+                getString(R.string.agent_notification_subtitle));
+        output.setTextIsSelectable(true);
+        renderAgentNotifications();
+    }
+
+    private void renderAgentNotifications() {
+        SaepDemoApplication application = getDemoApplication();
+        AgentOperationSession.Snapshot snapshot = application.getAgentOperationSnapshot();
+        SimpleDateFormat dateFormat = new SimpleDateFormat(
+                "HH:mm:ss.SSS", Locale.US);
+        StringBuilder text = new StringBuilder();
+        text.append(getString(R.string.agent_notification_listener_status,
+                getString(application.isAgentOperationReceiverRegistered()
+                        ? R.string.agent_notification_registered
+                        : R.string.agent_notification_not_registered)));
+
+        List<AgentOperationSession.Event> events = snapshot.events;
+        appendAgentIdentity(text, application,
+                events.isEmpty() ? null : events.get(events.size() - 1).agentUuid);
+        text.append("\n\n").append(getString(R.string.agent_notification_history));
+        if (events.isEmpty()) {
+            text.append("\n").append(getString(R.string.agent_notification_empty));
+        } else {
+            // Show the newest event first so live updates remain visible at the top.
+            for (int i = events.size() - 1; i >= 0; i--) {
+                AgentOperationSession.Event event = events.get(i);
+                text.append("\n#").append(event.sequence)
+                        .append("  ").append(dateFormat.format(new Date(event.receivedAtMillis)))
+                        .append("  ").append(event.status);
+            }
+        }
+        setOutput(text.toString());
+    }
+
+    private void appendAgentIdentity(StringBuilder text, SaepDemoApplication application,
+            String agentUuid) {
+        text.append("\n\n").append(getString(R.string.agent_notification_identity));
+        if (agentUuid == null) {
+            text.append("\n").append(getString(R.string.agent_notification_identity_empty));
+            return;
+        }
+        text.append("\nAgent UUID: ").append(agentUuid);
+        SaepDemoApplication.AgentIdentity identity = application.getAgentIdentity(agentUuid);
+        if (identity == null) {
+            text.append("\n").append(getString(R.string.agent_notification_identity_loading));
+        } else if (identity.error != null) {
+            text.append("\n").append(getString(
+                    R.string.agent_notification_identity_unavailable, identity.error));
+        } else {
+            text.append("\nAgent name: ").append(identityField(identity.name))
+                    .append("\nAgent package: ").append(identityField(identity.packageName))
+                    .append("\nSignature hash: ").append(identityField(identity.signatureHash));
+        }
+    }
+
+    private String identityField(String value) {
+        return value.isEmpty() ? getString(R.string.agent_notification_identity_unknown) : value;
+    }
+
+    private SaepDemoApplication getDemoApplication() {
+        return (SaepDemoApplication) getApplication();
     }
 
     private void showSwitch() {
         currentScreen = "switch";
         beginScreen("SAEP Switch", "Query the framework-level SAEP enablement state.");
-        addBackButton();
         Button read = addActionButton("Read Switch");
         read.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -124,7 +235,6 @@ public final class MainActivity extends Activity {
     private void showStaticPolicy() {
         currentScreen = "static";
         beginScreen("Static Policy", "Manifest metadata points at the packaged policy below.");
-        addBackButton();
         Button preview = addActionButton("Preview Static Policy");
         preview.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -137,25 +247,36 @@ public final class MainActivity extends Activity {
 
     private void showDynamicPolicy() {
         currentScreen = "dynamic";
-        beginScreen("Dynamic Policy", "Update the documented SAEP policy provider contract.");
-        addBackButton();
+        beginScreen("Dynamic Policy", "Edit a policy or view your last successful submission.");
+        final String submittedPolicy = client.readLastSubmittedDynamicPolicy();
+        final SaepPolicy.Config initialConfig = submittedPolicy == null
+                ? new SaepPolicy.Config() : SaepPolicy.parseConfig(submittedPolicy);
 
-        final EditText versionInput = addEditText("Policy version", "2", true);
+        final EditText versionInput = addEditText(
+                "Policy version", String.valueOf(initialConfig.version), true);
         addSectionLabel("Application rules (checked means disabled)");
-        final CheckBox appGlobal = addCheckBox("Disable all Agent operations", false);
-        final CheckBox appScreenshot = addCheckBox("Disable screenshots", false);
-        final CheckBox appInput = addCheckBox("Disable input", false);
+        final CheckBox appGlobal = addCheckBox(
+                "Disable all Agent operations", initialConfig.appGlobalDisable);
+        final CheckBox appScreenshot = addCheckBox(
+                "Disable screenshots", initialConfig.appScreenshotDisable);
+        final CheckBox appInput = addCheckBox("Disable input", initialConfig.appInputDisable);
 
         addSectionLabel("Main Activity rules (checked means disabled)");
-        final CheckBox activityGlobal = addCheckBox("Disable all Agent operations", false);
-        final CheckBox activityScreenshot = addCheckBox("Disable screenshots", false);
-        final CheckBox activityInput = addCheckBox("Disable input", false);
+        final CheckBox activityGlobal = addCheckBox(
+                "Disable all Agent operations", initialConfig.activityGlobalDisable);
+        final CheckBox activityScreenshot = addCheckBox(
+                "Disable screenshots", initialConfig.activityScreenshotDisable);
+        final CheckBox activityInput = addCheckBox(
+                "Disable input", initialConfig.activityInputDisable);
 
         addSectionLabel("Agent intents (checked means disabled)");
-        final CheckBox modifyContent = addCheckBox("Modify content", false);
-        final CheckBox postContent = addCheckBox("Post content", false);
-        final CheckBox deleteContent = addCheckBox("Delete content", false);
-        final CheckBox accountIncentive = addCheckBox("Account incentive", false);
+        final CheckBox modifyContent = addCheckBox(
+                "Modify content", initialConfig.modifyContentDisable);
+        final CheckBox postContent = addCheckBox("Post content", initialConfig.postContentDisable);
+        final CheckBox deleteContent = addCheckBox(
+                "Delete content", initialConfig.deleteContentDisable);
+        final CheckBox accountIncentive = addCheckBox(
+                "Account incentive", initialConfig.accountIncentiveDisable);
 
         View.OnClickListener previewListener = new View.OnClickListener() {
             @Override
@@ -165,7 +286,7 @@ public final class MainActivity extends Activity {
                             appGlobal, appScreenshot, appInput,
                             activityGlobal, activityScreenshot, activityInput,
                             modifyContent, postContent, deleteContent, accountIncentive);
-                    setOutput(SaepPolicy.summarizePolicy(
+                    setOutput("Draft policy preview\n\n" + SaepPolicy.summarizePolicy(
                             SaepPolicy.createDynamicPolicy(config)));
                 } catch (IllegalArgumentException e) {
                     setOutput("Invalid policy: " + e.getMessage());
@@ -196,13 +317,17 @@ public final class MainActivity extends Activity {
                 });
             }
         });
-        preview.performClick();
+        if (submittedPolicy == null) {
+            preview.performClick();
+        } else {
+            setOutput("Last successfully submitted policy\n\n"
+                    + SaepPolicy.summarizePolicy(submittedPolicy));
+        }
     }
 
     private void showLocalLogs() {
         currentScreen = "logs";
         beginScreen("Local Log Query", "Reads recent audit entries with documented filters.");
-        addBackButton();
         final EditText startTime = addEditText("Start time in milliseconds (0 = any)", "0", true);
         final EditText endTime = addEditText("End time in milliseconds (0 = any)", "0", true);
         final EditText targetIntent = addEditText("Target intent (optional)", "", false);
@@ -236,7 +361,6 @@ public final class MainActivity extends Activity {
     private void showTrustedAgents() {
         currentScreen = "agents";
         beginScreen("Trusted Agents", "List trusted agents and inspect one agent UUID in detail.");
-        addBackButton();
         Button list = addActionButton("List Trusted Agents");
         final EditText uuidInput = addEditText("Agent UUID", "", false);
         Button detail = addActionButton("Query Agent Detail");
@@ -266,19 +390,52 @@ public final class MainActivity extends Activity {
         setOutput("List agents first, then paste an agent UUID to query details.");
     }
 
+    @SuppressWarnings("deprecation")
     private void beginScreen(String title, String subtitle) {
         screenGeneration++;
-        LinearLayout root = new LinearLayout(this);
+        final LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(getColorCompat(R.color.saep_background));
-        root.setPadding(dp(18), dp(22), dp(18), dp(18));
+        root.setPadding(dp(18), dp(12), dp(18), dp(18));
+        root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View view, WindowInsets insets) {
+                view.setPadding(dp(18) + insets.getSystemWindowInsetLeft(),
+                        dp(12) + insets.getSystemWindowInsetTop(),
+                        dp(18) + insets.getSystemWindowInsetRight(),
+                        dp(18) + insets.getSystemWindowInsetBottom());
+                return insets;
+            }
+        });
+        getWindow().getDecorView().setSystemUiVisibility(
+                getWindow().getDecorView().getSystemUiVisibility()
+                        | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        if (!"home".equals(currentScreen)) {
+            Button backButton = makeSecondaryButton("Back");
+            backButton.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View view) {
+                    showHome();
+                }
+            });
+            LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(
+                    dp(80), dp(48));
+            backParams.rightMargin = dp(12);
+            header.addView(backButton, backParams);
+        }
 
         TextView titleView = new TextView(this);
         titleView.setText(title);
         titleView.setTextColor(getColorCompat(R.color.saep_primary_dark));
-        titleView.setTextSize(30);
+        titleView.setTextSize("home".equals(currentScreen) ? 30 : 22);
         titleView.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
-        root.addView(titleView, new LinearLayout.LayoutParams(
+        header.addView(titleView, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        root.addView(header, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView subtitleView = new TextView(this);
@@ -306,23 +463,12 @@ public final class MainActivity extends Activity {
         content.addView(output, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(root);
+        root.requestApplyInsets();
     }
 
     private void addNavButton(String label, View.OnClickListener listener) {
         Button button = addActionButton(label);
         button.setOnClickListener(listener);
-    }
-
-    private void addBackButton() {
-        Button button = makeSecondaryButton("Back");
-        button.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                showHome();
-            }
-        });
-        content.addView(button, 0, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
     private Button addActionButton(String label) {

@@ -17,4 +17,16 @@
 <resources>
     <string name="app_name">SAEP Demo</string>
     <string name="saep_status_unknown">Status unknown</string>
+    <string name="agent_notification_title">Agent Operation Notifications</string>
+    <string name="agent_notification_subtitle">Agent operation broadcasts.</string>
+    <string name="agent_notification_listener_status">Broadcast registered: %1$s</string>
+    <string name="agent_notification_registered">Yes</string>
+    <string name="agent_notification_not_registered">No</string>
+    <string name="agent_notification_empty">No broadcasts received.</string>
+    <string name="agent_notification_history">Event history (newest first)</string>
+    <string name="agent_notification_identity">Latest Agent identity</string>
+    <string name="agent_notification_identity_empty">No Agent received yet.</string>
+    <string name="agent_notification_identity_loading">Loading Agent identity…</string>
+    <string name="agent_notification_identity_unavailable">Agent identity unavailable: %1$s</string>
+    <string name="agent_notification_identity_unknown">Not provided by registry</string>
 </resources>

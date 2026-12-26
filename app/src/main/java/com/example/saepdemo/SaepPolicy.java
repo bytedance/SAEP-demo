@@ -149,6 +149,34 @@ final class SaepPolicy {
         }
     }
 
+    static Config parseConfig(String policyJson) {
+        validatePolicy(policyJson);
+        try {
+            JSONObject policy = new JSONObject(policyJson);
+            JSONObject scope = policy.getJSONObject("scope");
+            JSONObject app = scope.getJSONObject("app");
+            JSONObject activity = scope.getJSONObject("activities")
+                    .getJSONObject(MAIN_ACTIVITY).getJSONObject("page_scope");
+            JSONObject intents = scope.getJSONObject("agent_intents");
+
+            Config config = new Config();
+            config.version = policy.getInt("policy_version");
+            config.appGlobalDisable = app.getBoolean("global_disable");
+            config.appScreenshotDisable = app.getBoolean("screenshot_disable");
+            config.appInputDisable = app.getBoolean("input_disable");
+            config.activityGlobalDisable = activity.getBoolean("global_disable");
+            config.activityScreenshotDisable = activity.getBoolean("screenshot_disable");
+            config.activityInputDisable = activity.getBoolean("input_disable");
+            config.modifyContentDisable = intents.getBoolean("modify_content");
+            config.postContentDisable = intents.getBoolean("post_content");
+            config.deleteContentDisable = intents.getBoolean("delete_content");
+            config.accountIncentiveDisable = intents.getBoolean("account_incentive");
+            return config;
+        } catch (JSONException e) {
+            throw new IllegalArgumentException("Policy JSON is missing a required field", e);
+        }
+    }
+
     static String summarizePolicy(String policyJson) {
         if (policyJson == null || policyJson.isEmpty()) {
             return "No policy available.";

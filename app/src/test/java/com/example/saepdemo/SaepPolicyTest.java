@@ -98,6 +98,45 @@ public final class SaepPolicyTest {
         }
     }
 
+    @Test
+    public void restoreConfigRetainsSubmittedVersionAndRules() throws Exception {
+        SaepPolicy.Config config = createConfig();
+        config.version = 7;
+        config.appGlobalDisable = true;
+        config.appInputDisable = true;
+        config.activityScreenshotDisable = true;
+        config.modifyContentDisable = true;
+        config.deleteContentDisable = true;
+        String submitted = SaepPolicy.buildPolicy(config, "1788566400000");
+
+        SaepPolicy.Config restored = SaepPolicy.parseConfig(submitted);
+        assertEquals(7, restored.version);
+        assertTrue(restored.appGlobalDisable);
+        assertFalse(restored.appScreenshotDisable);
+        assertTrue(restored.appInputDisable);
+        assertFalse(restored.activityGlobalDisable);
+        assertTrue(restored.activityScreenshotDisable);
+        assertFalse(restored.activityInputDisable);
+        assertTrue(restored.modifyContentDisable);
+        assertFalse(restored.postContentDisable);
+        assertTrue(restored.deleteContentDisable);
+        assertFalse(restored.accountIncentiveDisable);
+    }
+
+    @Test
+    public void restoreConfigRejectsPolicyForAnotherApplication() throws Exception {
+        JSONObject policy = new JSONObject(SaepPolicy.buildPolicy(
+                createConfig(), "1788566400000"));
+        policy.put("package", "com.example.other");
+
+        try {
+            SaepPolicy.parseConfig(policy.toString());
+            fail("Expected a different application's saved policy to be rejected");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("package"));
+        }
+    }
+
     private static SaepPolicy.Config createConfig() {
         SaepPolicy.Config config = new SaepPolicy.Config();
         config.version = 2;
