@@ -106,6 +106,8 @@ SAEP 调用结果会显示为 `Success` 或 `Unavailable or failed`。错误消�
 
 ### Agent 操作通知
 
+需要 ObricUI 2.6.0 及以上版本。
+
 在 `Application.onCreate()` 中动态注册接收器：
 
 ```java

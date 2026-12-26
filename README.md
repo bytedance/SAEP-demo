@@ -106,6 +106,8 @@ SAEP call results are rendered as either `Success` or `Unavailable or failed`. E
 
 ### Agent Operation Notifications
 
+Requires ObricUI 2.6.0 or later.
+
 Dynamically register the receiver in `Application.onCreate()`:
 
 ```java
